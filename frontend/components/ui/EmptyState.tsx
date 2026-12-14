@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 interface EmptyStateProps {
-  icon: string;
+  icon?: string;
   title: string;
   description?: string;
   iconBg?: string;
@@ -27,12 +27,14 @@ export function EmptyState({
         textAlign: "center",
       }}
     >
-      <div
-        className="empty-icon"
-        style={{ background: iconBg ?? "var(--bg-2)" }}
-      >
-        {icon}
-      </div>
+      {icon && (
+        <div
+          className="empty-icon"
+          style={{ background: iconBg ?? "var(--bg-2)" }}
+        >
+          {icon}
+        </div>
+      )}
       <div className="empty-title">{title}</div>
       {description && <div className="empty-desc">{description}</div>}
       {action && <div className="empty-action">{action}</div>}

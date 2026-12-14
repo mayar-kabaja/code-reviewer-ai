@@ -26,6 +26,7 @@ function getMockReport(code: string, _language?: string): Record<string, unknown
   const lines = code.split("\n").length;
   return {
     health_score: 62,
+    verdict: "Sample report from the built-in stub. Set NEXT_PUBLIC_API_URL to get a real review.",
     summary: {
       critical: 2,
       high: 1,

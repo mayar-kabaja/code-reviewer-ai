@@ -34,9 +34,11 @@ export function Header() {
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
+            fontSize: "0.8125rem",
+            color: "#fff",
           }}
         >
-          ⚡
+          CR
         </div>
         Code<span className="logo-gradient">Review</span> AI
       </div>

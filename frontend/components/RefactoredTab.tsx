@@ -25,14 +25,12 @@ export function RefactoredTab({
     return (
       <div className="scroll">
         <EmptyState
-          icon="✨"
           title={hasReport ? "Ready to improve" : "Analyze first"}
           description={
             hasReport
               ? "Click Refactor to get an improved version of your code"
               : "Run analysis to enable Refactor"
           }
-          iconBg="rgba(250, 204, 21, 0.15)"
           action={
             <Button
               variant="primary"
@@ -53,15 +51,14 @@ export function RefactoredTab({
       <div className="refactored">
         <div className="refactored-head">
           <div className="refactored-head-title">
-            <div className="refactored-head-icon">✨</div>
             <span style={{ fontWeight: 600 }}>Improved Code</span>
           </div>
           <div style={{ display: "flex", gap: 8 }}>
             <Button variant="primary" onClick={onApply}>
-              ✨ Apply to editor
+              Apply to editor
             </Button>
             <Button variant="secondary" onClick={onCopy}>
-              📋 Copy
+              Copy
             </Button>
           </div>
         </div>

@@ -119,17 +119,3 @@ function find(items, id) {
 /** @deprecated Use SAMPLE_CODES and pick one at random */
 export const SAMPLE_CODE = SAMPLE_CODES[0].code;
 
-export const TABS = [
-  { id: "overview", label: "Overview", icon: "📊" },
-  { id: "issues", label: "Issues", icon: "🐛" },
-  { id: "refactored", label: "Improved", icon: "✨" },
-  { id: "chat", label: "Chat", icon: "💬" },
-] as const;
-
-export const CATEGORY_ICONS: Record<string, string> = {
-  bug: "🐛",
-  bugs: "🐛",
-  security: "🔒",
-  performance: "⚡",
-  style: "🎨",
-};

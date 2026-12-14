@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { EmptyState } from "./ui/EmptyState";
 import { escapeHtml } from "@/lib/utils";
-import { CATEGORY_ICONS } from "@/lib/constants";
 import type { Issue } from "@/lib/types";
 
 interface IssuesTabProps {
@@ -13,7 +12,6 @@ interface IssuesTabProps {
 
 function IssueItem({ issue, index }: { issue: Issue; index: number }) {
   const [open, setOpen] = useState(false);
-  const icon = CATEGORY_ICONS[issue.category] ?? "📌";
 
   return (
     <div className="issue">
@@ -23,7 +21,7 @@ function IssueItem({ issue, index }: { issue: Issue; index: number }) {
           <div className="issue-tags">
             <span className={`sev-tag ${issue.severity}`}>{issue.severity}</span>
             <span className="cat-tag">
-              {icon} {issue.category}
+              {issue.category}
             </span>
           </div>
           <div className="issue-type">
@@ -44,7 +42,7 @@ function IssueItem({ issue, index }: { issue: Issue; index: number }) {
             </div>
           )}
           <div className="suggestion">
-            <div className="suggestion-label">💡 Suggestion</div>
+            <div className="suggestion-label">Suggestion</div>
             <div className="suggestion-text">{issue.suggestion}</div>
           </div>
           {issue.code_snippet && (
@@ -64,14 +62,12 @@ export function IssuesTab({ issues, hasReport }: IssuesTabProps) {
     return (
       <div className="scroll">
         <EmptyState
-          icon={hasReport ? "✅" : "🔍"}
           title={hasReport ? "No issues found!" : "Ready to analyze"}
           description={
             hasReport
               ? "Your code looks clean"
               : 'Paste your code and click "Analyze Code" to see issues'
           }
-          iconBg={hasReport ? "rgba(34,197,94,0.15)" : undefined}
         />
       </div>
     );

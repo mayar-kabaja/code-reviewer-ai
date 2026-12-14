@@ -4,6 +4,7 @@ export type Category = "bug" | "bugs" | "security" | "performance" | "style";
 export interface Issue {
   severity: Severity;
   category: Category;
+  title?: string;
   type?: string;
   issue_type?: string;
   vulnerability_type?: string;
@@ -11,7 +12,8 @@ export interface Issue {
   description: string;
   impact?: string;
   suggestion: string;
-  code_snippet?: string;
+  code_snippet?: string | null;
+  fix_code?: string | null;
 }
 
 export interface ReportContext {
@@ -35,10 +37,11 @@ export interface ReportSummary {
 
 export interface ReviewReport {
   health_score: number;
+  verdict?: string;
   summary: ReportSummary;
   context: ReportContext;
   issues: Issue[];
-  refactored_code?: string;
+  refactored_code?: string | null;
 }
 
 export interface ChatMessage {

@@ -20,7 +20,13 @@ const outfit = Outfit({
   weight: ["600", "700"],
 });
 
-const siteUrl = "https://code-reviewer-ai-9306.onrender.com";
+// Public URL of the site, used for link previews (Open Graph / Twitter cards).
+// Set NEXT_PUBLIC_SITE_URL for a custom domain; on Vercel it falls back to the project's production URL.
+const siteUrl =
+  process.env.NEXT_PUBLIC_SITE_URL ||
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : "http://localhost:3000");
 const ogImageUrl = `${siteUrl}/og-image.png?v=2`;
 
 export const metadata: Metadata = {

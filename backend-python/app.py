@@ -1,5 +1,6 @@
 import ast
 import json
+import re
 import os
 from typing import Optional
 
@@ -12,38 +13,41 @@ from pydantic import BaseModel
 
 load_dotenv()
 
-# Allow localhost (any port) for local dev and *.onrender.com / ALLOWED_ORIGINS for production.
+# --- CORS ---
+# Allowed: localhost (any port), *.vercel.app, *.onrender.com,
+# plus any exact origins listed in ALLOWED_ORIGINS (comma-separated, e.g. "https://myreviewer.com").
+_ORIGIN_REGEX = (
+    r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$"
+    r"|^https://[a-z0-9-]+\.vercel\.app$"
+    r"|^https://[a-z0-9-]+\.onrender\.com$"
+)
+_EXTRA_ORIGINS = [o.strip().rstrip("/") for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") if o.strip()]
+
+
 def _is_allowed_origin(origin: str) -> bool:
     if not origin:
         return False
-    if origin.startswith("http://localhost:") or origin.startswith("http://127.0.0.1:"):
-        return True
-    if ".onrender.com" in origin:
-        return True
-    allowed = os.environ.get("ALLOWED_ORIGINS", "")
-    if allowed and origin in (s.strip() for s in allowed.split(",")):
-        return True
-    return False
+    return origin in _EXTRA_ORIGINS or re.match(_ORIGIN_REGEX, origin) is not None
 
 
 def _cors_headers_for_origin(origin: str) -> dict:
     if not _is_allowed_origin(origin):
-        origin = "http://localhost:3000"
+        return {}
     return {
         "Access-Control-Allow-Origin": origin,
         "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type, Authorization",
         "Access-Control-Max-Age": "86400",
+        "Vary": "Origin",
     }
 
 
 app = FastAPI()
 
-# CORS: localhost + *.onrender.com + ALLOWED_ORIGINS (comma-separated)
-_origin_regex = r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$|^https://[a-z0-9-]+\.onrender\.com$"
 app.add_middleware(
     CORSMiddleware,
-    allow_origin_regex=_origin_regex,
+    allow_origins=_EXTRA_ORIGINS,
+    allow_origin_regex=_ORIGIN_REGEX,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -74,8 +78,8 @@ app.add_middleware(OptionsPreflightMiddleware)
 
 # --- Constants ---
 GROQ_API_KEY_ENV = "GROQ_API_KEY"
-MODEL = "llama-3.1-8b-instant"
-MAX_TOKENS_REVIEW = 2048
+MODEL = "openai/gpt-oss-20b"  # llama-3.1-8b-instant was retired by Groq on 2026-08-16
+MAX_TOKENS_REVIEW = 4096
 MAX_TOKENS_CHAT = 1024
 CODE_LIMIT_REVIEW = 8000
 CODE_LIMIT_CHAT = 4000
@@ -133,16 +137,27 @@ def _get_api_key() -> Optional[str]:
     return os.environ.get(GROQ_API_KEY_ENV) or None
 
 
-def _call_groq(api_key: str, messages: list[dict], max_tokens: int) -> tuple[Optional[str], Optional[str]]:
+def _call_groq(
+    api_key: str, messages: list[dict], max_tokens: int, json_mode: bool = False
+) -> tuple[Optional[str], Optional[str]]:
     """Call Groq API. Returns (content, None) on success or (None, error_message) on failure."""
+    client = Groq(api_key=api_key)
+    kwargs = dict(
+        model=MODEL,
+        messages=messages,
+        max_tokens=max_tokens,
+        temperature=0,  # same input → same output (reproducible reviews)
+        reasoning_effort="low",  # gpt-oss is a reasoning model; keep thinking short so it does not eat max_tokens
+    )
     try:
-        client = Groq(api_key=api_key)
-        completion = client.chat.completions.create(
-            model=MODEL,
-            messages=messages,
-            max_tokens=max_tokens,
-            temperature=0,  # same input → same output (reproducible reviews)
-        )
+        try:
+            completion = client.chat.completions.create(
+                **kwargs, **({"response_format": {"type": "json_object"}} if json_mode else {})
+            )
+        except Exception as e:
+            if not (json_mode and "response_format" in str(e)):
+                raise
+            completion = client.chat.completions.create(**kwargs)  # model without JSON mode
         content = (completion.choices[0].message.content or "").strip()
         return (content, None)
     except Exception as e:
@@ -191,6 +206,7 @@ def _check_python_syntax(code: str) -> Optional[dict]:
         return {
             "severity": "critical",
             "category": "bug",
+            "line": line or None,
             "description": description,
             "suggestion": "Fix the syntax so the code can be parsed (e.g. check missing quotes, colons, or keywords like 'for', 'in').",
         }
@@ -210,6 +226,75 @@ def _parse_review_response(raw: str, lang: str) -> dict:
     report.setdefault("issues", [])
     report.setdefault("refactored_code", None)
     return report
+
+
+_SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
+_CATEGORY_ALIASES = {"bugs": "bug", "perf": "performance", "sec": "security"}
+
+
+def _normalize_report(report: dict, lang: str) -> dict:
+    """Make the model output consistent: clean issues, sort by severity, recount the summary."""
+    issues = []
+    for raw in report.get("issues") or []:
+        if not isinstance(raw, dict):
+            continue
+        sev = str(raw.get("severity") or "info").lower()
+        if sev not in _SEVERITY_ORDER:
+            sev = "info"
+        cat = str(raw.get("category") or "style").lower()
+        cat = _CATEGORY_ALIASES.get(cat, cat)
+        if cat not in ("bug", "security", "performance", "style"):
+            cat = "style"
+        line = raw.get("line")
+        try:
+            line = int(line) if line not in (None, "", "null") else None
+        except (TypeError, ValueError):
+            line = None
+        issues.append({
+            "severity": sev,
+            "category": cat,
+            "title": (raw.get("title") or raw.get("type") or "").strip() or "Issue",
+            "line": line,
+            "description": (raw.get("description") or "").strip(),
+            "suggestion": (raw.get("suggestion") or "").strip(),
+            "code_snippet": raw.get("code_snippet") or None,
+            "fix_code": raw.get("fix_code") or None,
+        })
+    issues.sort(key=lambda i: (_SEVERITY_ORDER[i["severity"]], i["line"] or 0))
+
+    summary = {"critical": 0, "high": 0, "medium": 0, "low": 0,
+               "by_category": {"bugs": 0, "security": 0, "performance": 0, "style": 0}}
+    for i in issues:
+        if i["severity"] in summary:
+            summary[i["severity"]] += 1
+        summary["by_category"]["bugs" if i["category"] == "bug" else i["category"]] += 1
+
+    try:
+        score = int(report.get("health_score"))
+    except (TypeError, ValueError):
+        score = 70
+    score = max(0, min(100, score))
+
+    context = report.get("context") if isinstance(report.get("context"), dict) else {}
+    context.setdefault("language", lang)
+    context.setdefault("purpose", "N/A")
+
+    refactored = report.get("refactored_code")
+    if not isinstance(refactored, str) or not refactored.strip() or refactored.strip().lower() == "null":
+        refactored = None
+
+    return {
+        "health_score": score,
+        "verdict": (report.get("verdict") or "").strip(),
+        "summary": summary,
+        "context": context,
+        "issues": issues,
+        "refactored_code": refactored,
+    }
+
+
+def _number_lines(code: str) -> str:
+    return "\n".join(f"{n:>4} | {line}" for n, line in enumerate(code.split("\n"), 1))
 
 
 # --- Routes ---
@@ -232,20 +317,38 @@ def review(body: ReviewRequest):
     if not api_key:
         return {"success": False, "error": f"{GROQ_API_KEY_ENV} not set in .env"}
 
-    code = body.code.strip()[:CODE_LIMIT_REVIEW]
+    code = body.code.rstrip()[:CODE_LIMIT_REVIEW]
     lang = (body.language or "").strip() or _detect_language(code)
 
-    system_prompt = """You are a code reviewer. Given code, respond with a short JSON object only (no markdown, no extra text) with this shape:
-{
-  "health_score": <0-100>,
-  "summary": { "critical": 0, "high": 0, "medium": 0, "low": 0, "by_category": { "bugs": 0, "security": 0, "performance": 0, "style": 0 } },
-  "context": { "language": "<lang>", "purpose": "<brief purpose or N/A>" },
-  "issues": [ { "severity": "critical|high|medium|low|info", "category": "bug|security|performance|style", "description": "...", "suggestion": "..." } ],
-  "refactored_code": "<improved code or null>"
-}
-Review for bugs, security, performance, and style. Keep issues list short (e.g. 1-5 items)."""
+    system_prompt = """You are a senior code reviewer. Review the code for real problems in four areas: bugs, security, performance, style.
 
-    user_prompt = f"Language: {lang}\n\nCode:\n```\n{code}\n```"
+Respond with ONE JSON object only (no markdown, no text around it), exactly this shape:
+{
+  "health_score": <integer 0-100; 90+ clean, 70-89 minor issues, 40-69 real problems, below 40 dangerous or broken>,
+  "verdict": "<one or two plain sentences: what the code does and the most important thing to fix>",
+  "context": { "language": "<language>", "purpose": "<what the code does, a few words>" },
+  "issues": [
+    {
+      "severity": "critical|high|medium|low",
+      "category": "bug|security|performance|style",
+      "title": "<short name of the problem, max 8 words, e.g. 'SQL injection in get_user'>",
+      "line": <line number from the numbered code, or null>,
+      "description": "<what is wrong and why it matters, 1-2 sentences>",
+      "suggestion": "<exactly what to change, 1-2 sentences>",
+      "code_snippet": "<the offending line(s) copied from the code, without line numbers>",
+      "fix_code": "<the corrected line(s), or null>"
+    }
+  ],
+  "refactored_code": "<the full improved code with every issue fixed, same behaviour, or null if no change is needed>"
+}
+
+Rules:
+- The code is shown with line numbers ("  12 | ..."). Use those numbers for "line". Never include the numbers in code_snippet, fix_code or refactored_code.
+- Report each real problem once. Most important first. At most 8 issues. Do not invent problems; if the code is fine, return an empty issues list.
+- critical = exploitable security hole or crash on normal input; high = wrong results or likely failure; medium = edge cases, resource leaks, slow code; low = readability and style.
+- Be specific to THIS code. No generic advice."""
+
+    user_prompt = f"Language: {lang}\n\nCode (with line numbers):\n```\n{_number_lines(code)}\n```"
 
     content, err = _call_groq(
         api_key,
@@ -254,22 +357,25 @@ Review for bugs, security, performance, and style. Keep issues list short (e.g. 
             {"role": "user", "content": user_prompt},
         ],
         MAX_TOKENS_REVIEW,
+        json_mode=True,
     )
     if err:
         return {"success": False, "error": err}
 
     try:
-        report = _parse_review_response(content, lang)
-        if lang in ("python", "Python") or "python" in lang.lower():
-            syntax_issue = _check_python_syntax(code)
-            if syntax_issue:
-                report.setdefault("issues", [])
-                report["issues"].insert(0, syntax_issue)
-                if (report.get("health_score") or 100) > 50:
-                    report["health_score"] = 50
-        return {"success": True, "report": report}
-    except json.JSONDecodeError:
+        report = _normalize_report(_parse_review_response(content, lang), lang)
+    except (json.JSONDecodeError, AttributeError):
         return {"success": True, "report": _default_report(lang, raw_fallback=content[:500] if content else "")}
+
+    if "python" in lang.lower():
+        syntax_issue = _check_python_syntax(code)
+        if syntax_issue:
+            syntax_issue["title"] = "Syntax error"
+            report["issues"].insert(0, syntax_issue)
+            report["summary"]["critical"] += 1
+            report["summary"]["by_category"]["bugs"] += 1
+            report["health_score"] = min(report["health_score"], 50)
+    return {"success": True, "report": report}
 
 
 @app.post("/api/refactor")

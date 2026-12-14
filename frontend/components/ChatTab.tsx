@@ -51,7 +51,7 @@ export function ChatTab({ messages, loading, hasReport, onSend }: ChatTabProps) 
         {displayMessages.map((msg) => (
           <div key={msg.id} className="chat-msg">
             <div className={`chat-avatar ${msg.role}`}>
-              {msg.role === "user" ? "👤" : "🤖"}
+              {msg.role === "user" ? "U" : "AI"}
             </div>
             <div className="chat-content">
               <div className="chat-name">
@@ -66,7 +66,7 @@ export function ChatTab({ messages, loading, hasReport, onSend }: ChatTabProps) 
         ))}
         {loading && (
           <div className="chat-msg">
-            <div className="chat-avatar agent">🤖</div>
+            <div className="chat-avatar agent">AI</div>
             <div className="chat-content">
               <div className="chat-name">CodeReview AI</div>
               <div className="chat-bubble">

@@ -80,7 +80,7 @@ export function ConsolePanel({
               className={`console-msg console-msg--${msg.type}`}
             >
               <span className="console-msg-icon">
-                {msg.type === "error" ? "✕" : msg.type === "warn" ? "⚠" : "○"}
+                {msg.type === "error" ? "✕" : msg.type === "warn" ? "!" : "○"}
               </span>
               <pre className="console-msg-text">{msg.text}</pre>
             </div>

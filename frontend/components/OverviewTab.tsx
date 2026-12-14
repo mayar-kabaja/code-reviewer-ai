@@ -70,28 +70,24 @@ export function OverviewTab({ report }: OverviewTabProps) {
       <div className="section-title">Issues by Category</div>
       <div className="cat-grid">
         <div className="cat-card">
-          <div className="cat-icon bugs">🐛</div>
           <div>
             <div className="cat-name">Bugs</div>
             <div className="cat-count">{summary.by_category.bugs}</div>
           </div>
         </div>
         <div className="cat-card">
-          <div className="cat-icon security">🔒</div>
           <div>
             <div className="cat-name">Security</div>
             <div className="cat-count">{summary.by_category.security}</div>
           </div>
         </div>
         <div className="cat-card">
-          <div className="cat-icon perf">⚡</div>
           <div>
             <div className="cat-name">Performance</div>
             <div className="cat-count">{summary.by_category.performance}</div>
           </div>
         </div>
         <div className="cat-card">
-          <div className="cat-icon style">🎨</div>
           <div>
             <div className="cat-name">Style</div>
             <div className="cat-count">{summary.by_category.style}</div>

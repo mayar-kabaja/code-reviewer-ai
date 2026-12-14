@@ -86,7 +86,7 @@ export function CodeEditor({
   return (
     <>
       <div className="panelHeader">
-        <div className="panelTitle">📝 Source Code</div>
+        <div className="panelTitle">Source Code</div>
         <select
           value={language}
           onChange={(e) => onLanguageChange(e.target.value)}

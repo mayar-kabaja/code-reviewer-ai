@@ -8,8 +8,8 @@ import { ConsolePanel, type ConsoleMessage } from "@/components/ConsolePanel";
 import { VerticalResizeHandle } from "@/components/ResizeHandle";
 import toast from "react-hot-toast";
 import { SAMPLE_CODES } from "@/lib/constants";
-import { generateSessionId, getApiUrl } from "@/lib/utils";
-import type { ReviewReport, ChatMessage, Issue } from "@/lib/types";
+import { getApiUrl } from "@/lib/utils";
+import type { ReviewReport, Issue } from "@/lib/types";
 
 const CONSOLE_DEFAULT_HEIGHT = 180;
 const LEFT_PANEL_DEFAULT_PCT = 50;
@@ -25,9 +25,6 @@ export default function Home() {
   const [refactoredCode, setRefactoredCode] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [refactorLoading, setRefactorLoading] = useState(false);
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
-  const [chatLoading, setChatLoading] = useState(false);
-  const [sessionId] = useState(() => generateSessionId());
   const [consoleMessages, setConsoleMessages] = useState<ConsoleMessage[]>([]);
   const [consoleHeight, setConsoleHeight] = useState(CONSOLE_DEFAULT_HEIGHT);
   const [leftPanelPct, setLeftPanelPct] = useState(LEFT_PANEL_DEFAULT_PCT);
@@ -91,8 +88,8 @@ export default function Home() {
 
   const runReview = useCallback(async () => {
     const fromEditor = getEditorValueRef.current?.();
-    const currentCode = (typeof fromEditor === "string" ? fromEditor : codeRef.current ?? "").trim();
-    if (!currentCode) {
+    const currentCode = typeof fromEditor === "string" ? fromEditor : codeRef.current ?? "";
+    if (!currentCode.trim()) {
       toast.error("Please paste some code");
       return;
     }
@@ -161,46 +158,6 @@ export default function Home() {
     }
   }, [refactoredCode, report, language, runReviewWithCode]);
 
-  const sendChat = useCallback(
-    async (message: string) => {
-      if (!message.trim()) return;
-      setChatMessages((prev: ChatMessage[]) => [
-        ...prev,
-        { id: "u-" + Date.now(), role: "user", content: message },
-      ]);
-      setChatLoading(true);
-      try {
-        const res = await fetch(`${getApiUrl()}/api/chat`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            session_id: sessionId,
-            message,
-            code: getEditorValueRef.current?.() || codeRef.current || "",
-          }),
-        });
-        const data = await res.json();
-        setChatMessages((prev: ChatMessage[]) => [
-          ...prev,
-          {
-            id: "a-" + Date.now(),
-            role: "agent",
-            content: data.success ? data.response : "Error occurred",
-          },
-        ]);
-      } catch {
-        addConsoleMessage("error", "Chat: Connection failed");
-        setChatMessages((prev: ChatMessage[]) => [
-          ...prev,
-          { id: "a-" + Date.now(), role: "agent", content: "Connection failed" },
-        ]);
-      } finally {
-        setChatLoading(false);
-      }
-    },
-    [sessionId, addConsoleMessage]
-  );
-
   return (
     <div className="app-content">
       <Header />
@@ -236,9 +193,6 @@ export default function Home() {
             refactoredCode={refactoredCode}
             refactorLoading={refactorLoading}
             loading={loading}
-            chatMessages={chatMessages}
-            chatLoading={chatLoading}
-            onSendChat={sendChat}
             onRefactor={runRefactor}
             onCopyRefactored={handleCopyRefactored}
             onApplyRefactored={handleApplyRefactored}

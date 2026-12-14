@@ -63,7 +63,7 @@ export function EditorPanel({
               Analyzing…
             </>
           ) : (
-            <>🔍 Analyze Code</>
+            <>Analyze Code</>
           )}
         </Button>
         <Button
@@ -72,7 +72,7 @@ export function EditorPanel({
           disabled={loading}
           title={loading ? "Wait for analysis to finish" : undefined}
         >
-          🗑️ Clear
+          Clear
         </Button>
         <div style={{ flex: 1 }} />
         <Button
