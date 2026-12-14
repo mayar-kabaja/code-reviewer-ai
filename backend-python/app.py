@@ -78,7 +78,9 @@ app.add_middleware(OptionsPreflightMiddleware)
 
 # --- Constants ---
 GROQ_API_KEY_ENV = "GROQ_API_KEY"
-MODEL = "openai/gpt-oss-20b"  # llama-3.1-8b-instant was retired by Groq on 2026-08-16
+# Model is configurable so it can be swapped (or compared in eval/) without a code change.
+# Default: openai/gpt-oss-20b (Groq retired llama-3.1-8b-instant on 2026-08-16).
+MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-20b")
 MAX_TOKENS_REVIEW = 4096
 MAX_TOKENS_CHAT = 1024
 CODE_LIMIT_REVIEW = 8000
@@ -149,19 +151,24 @@ def _call_groq(
         temperature=0,  # same input → same output (reproducible reviews)
         reasoning_effort="low",  # gpt-oss is a reasoning model; keep thinking short so it does not eat max_tokens
     )
-    try:
+    # JSON mode makes Groq validate the output, but it can still fail with
+    # "json_validate_failed" (seen in eval/: about 1 in 40 reviews). So: try JSON mode twice,
+    # then once without it; our own parser and _default_report() handle anything left over.
+    attempts = [True, True, False] if json_mode else [False]
+    last_error = "unknown error"
+    for use_json in attempts:
         try:
             completion = client.chat.completions.create(
-                **kwargs, **({"response_format": {"type": "json_object"}} if json_mode else {})
+                **kwargs, **({"response_format": {"type": "json_object"}} if use_json else {})
             )
+            content = (completion.choices[0].message.content or "").strip()
+            return (content, None)
         except Exception as e:
-            if not (json_mode and "response_format" in str(e)):
-                raise
-            completion = client.chat.completions.create(**kwargs)  # model without JSON mode
-        content = (completion.choices[0].message.content or "").strip()
-        return (content, None)
-    except Exception as e:
-        return (None, str(e))
+            last_error = str(e)
+            retryable = "json_validate_failed" in last_error or "response_format" in last_error
+            if not (use_json and retryable):
+                break
+    return (None, last_error)
 
 
 def _default_report(language: str, raw_fallback: str = "") -> dict:

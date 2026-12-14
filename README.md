@@ -74,6 +74,25 @@ Restart the frontend (`pnpm dev`). The app will call `http://localhost:8000/api/
 
 Implement these in `backend-python/app.py` (e.g. with OpenAI or Groq SDK).
 
+## Evaluation
+
+`backend-python/eval/` holds a small benchmark: 21 code samples with known bugs (SQL injection,
+unsafe deserialization, off-by-one, missing await, ...) plus clean samples, and a script that
+runs them through `/api/review` and scores the result.
+
+```bash
+cd backend-python
+python -m eval.run_eval                                       # local backend on :8000
+python -m eval.run_eval --url https://<backend>.vercel.app --repeat 2 --label gpt-oss-20b
+GROQ_MODEL=openai/gpt-oss-120b .venv/bin/uvicorn app:app --port 8000   # compare another model
+```
+
+It reports detection rate, line accuracy, false positives on clean code, valid-report rate and
+latency, and writes a Markdown + JSON report to `eval/results/`.
+
+Baseline (gpt-oss-20b, 42 reviews): 95% detection (100% when a report came back), 100% line
+accuracy, 0 false positives on clean code, mean 5.4s. See `eval/results/20261214-baseline-gpt-oss-20b.md`.
+
 ## Deploy on Render
 
 The repo includes a **Render Blueprint** (`render.yaml`) that defines two web services: the Python backend and the Next.js frontend.
